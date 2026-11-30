@@ -6,8 +6,8 @@
   "description": "Propose an ENS setContenthash transaction to the owning Safe as a delegate",
   "main": "propose-update.mjs",
   "dependencies": {
-    "@ensdomains/content-hash": "3.1.1",
+    "@ensdomains/content-hash": "3.2.0",
     "@safe-global/api-kit": "4.2.0",
-    "viem": "2.53.1"
+    "viem": "2.58.8"
   }
 }
