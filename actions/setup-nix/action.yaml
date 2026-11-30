@@ -28,7 +28,7 @@ runs:
         fi
     - name: Install Nix
       if: steps.check-nix.outputs.installed != 'true'
-      uses: cachix/install-nix-action@4e002c8ec80594ecd40e759629461e26c8abed15 # v31.9.0
+      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       with:
         nix_path: ${{ inputs.nix_path }}
     - name: Set cache name
