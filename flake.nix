@@ -2,7 +2,7 @@
   description = "Hopr Workflows flake";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     flake-utils.url = "github:numtide/flake-utils";
     flake-parts.url = "github:hercules-ci/flake-parts";
     nix-lib.url = "github:hoprnet/nix-lib";
@@ -119,6 +119,23 @@
                 chmod -R u+w action
                 export PYTHONDONTWRITEBYTECODE=1
                 python -m pytest -q action/test_multi_arch_manifest.py
+                touch $out
+              '';
+
+          checks.bump-version =
+            pkgs.runCommand "bump-version-test"
+              {
+                nativeBuildInputs = [
+                  pkgs.bash
+                  pkgs.jq
+                  pythonEnv
+                ];
+              }
+              ''
+                cp -r ${./actions/bump-version}/. action
+                chmod -R u+w action
+                export PYTHONDONTWRITEBYTECODE=1
+                python -m pytest -q action/test_bump_version.py
                 touch $out
               '';
 
