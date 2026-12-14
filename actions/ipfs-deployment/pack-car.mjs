@@ -46,7 +46,16 @@ async function packCar() {
   }
   console.error(`📦 Packing ${files.length} files into a CAR file...`);
 
+  // MemoryBlockstore keys blocks by multihash and getAll() hands every one
+  // back under a raw CID, which would write the dag-pb nodes (directories,
+  // chunked files) under CIDs nothing links to. Keep the CIDs the importer used.
   const blockstore = new MemoryBlockstore();
+  const cids = new Map();
+  const put = blockstore.put.bind(blockstore);
+  blockstore.put = (cid, bytes, options) => {
+    cids.set(cid.toString(), cid);
+    return put(cid, bytes, options);
+  };
   const entries = files.map((file) => ({
     path: path.relative(src, file),
     content: fs.createReadStream(file),
@@ -71,8 +80,8 @@ async function packCar() {
     outFile.on("error", reject);
   });
   Readable.from(out).pipe(outFile);
-  for await (const block of blockstore.getAll()) {
-    await writer.put({ cid: block.cid, bytes: block.block });
+  for (const cid of cids.values()) {
+    await writer.put({ cid, bytes: await blockstore.get(cid) });
   }
   await writer.close();
   await done;
