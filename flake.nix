@@ -127,6 +127,7 @@
               {
                 nativeBuildInputs = [
                   pkgs.bash
+                  pkgs.git
                   pkgs.jq
                   pythonEnv
                 ];
@@ -135,7 +136,7 @@
                 cp -r ${./actions/bump-version}/. action
                 chmod -R u+w action
                 export PYTHONDONTWRITEBYTECODE=1
-                python -m pytest -q action/test_bump_version.py
+                python -m pytest -q action/test_bump_version.py action/test_bump_rust_packages.py
                 touch $out
               '';
 
@@ -153,6 +154,23 @@
                 chmod -R u+w action
                 export PYTHONDONTWRITEBYTECODE=1
                 python -m pytest -q action/test_set_build_version.py
+                touch $out
+              '';
+
+          checks.discover-crates =
+            pkgs.runCommand "discover-crates-test"
+              {
+                nativeBuildInputs = [
+                  pkgs.bash
+                  pkgs.jq
+                  pythonEnv
+                ];
+              }
+              ''
+                cp -r ${./actions/discover-crates}/. action
+                chmod -R u+w action
+                export PYTHONDONTWRITEBYTECODE=1
+                python -m pytest -q action/test_discover_crates.py
                 touch $out
               '';
 
