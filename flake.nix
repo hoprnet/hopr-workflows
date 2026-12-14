@@ -127,6 +127,7 @@
               {
                 nativeBuildInputs = [
                   pkgs.bash
+                  pkgs.git
                   pkgs.jq
                   pythonEnv
                 ];
@@ -135,7 +136,7 @@
                 cp -r ${./actions/bump-version}/. action
                 chmod -R u+w action
                 export PYTHONDONTWRITEBYTECODE=1
-                python -m pytest -q action/test_bump_version.py
+                python -m pytest -q action/test_bump_version.py action/test_bump_rust_packages.py
                 touch $out
               '';
 
@@ -153,23 +154,6 @@
                 chmod -R u+w action
                 export PYTHONDONTWRITEBYTECODE=1
                 python -m pytest -q action/test_set_build_version.py
-                touch $out
-              '';
-
-          checks.bump-version =
-            pkgs.runCommand "bump-version-test"
-              {
-                nativeBuildInputs = [
-                  pkgs.bash
-                  pkgs.git
-                  pythonEnv
-                ];
-              }
-              ''
-                cp -r ${./actions/bump-version}/. action
-                chmod -R u+w action
-                export PYTHONDONTWRITEBYTECODE=1
-                python -m pytest -q action/test_bump_rust_packages.py
                 touch $out
               '';
 
