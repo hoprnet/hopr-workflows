@@ -144,7 +144,8 @@ runs:
             major_version="${release_version%%.*}"
             minor_version="${release_version%.*}"
           fi
-          if [[ $current_version == *"-rc."* ]]; then
+          version_without_build="${current_version%%+*}"
+          if [[ $version_without_build == *-* ]]; then
             prerelease=true
           fi
         else
@@ -154,6 +155,11 @@ runs:
           echo "- 'pr': To set version with pull request number"
           echo "- 'release': To set version for release"
           exit 1
+        fi
+        # Fork PRs have no GCP access: never publish or deploy, even if a maintainer added the labels
+        if [[ "${IS_FORK_PR:-false}" == "true" ]]; then
+          publish_artifact_registry=false
+          deploy_commits=false
         fi
         echo "Build version: ${build_version}"
 
@@ -207,6 +213,7 @@ runs:
         VERSION_TYPE: ${{ inputs.version_type }}
         PR_MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         ARCHITECTURE: ${{ inputs.architecture }}
+        IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
     - name: Update build version
       # Equivalent to:  inputs.version_type != 'release'
       if: steps.versions.outputs.current_version != steps.versions.outputs.build_version
@@ -214,7 +221,9 @@ runs:
       run: |
         if [[ "${FILE}" =~ .*\.toml$ ]]; then
           echo "Updating version in ${FILE} to ${BUILD_VERSION}"
-          sed -i.bak -E "s/(^version = \")([0-9]+\.[0-9]+\.[0-9]+)(-rc\.[0-9]+)?(\+.*)?(\")/\1${BUILD_VERSION}\5/" ${FILE}
+          # Spec prereleases: -(alpha|beta|rc).N with optional snapshot timestamp, or -0.<timestamp>
+          prerelease_pattern='-((alpha|beta|rc)\.(0|[1-9][0-9]*)(\.[0-9]+)?|0\.[0-9]+)'
+          sed -i.bak -E "s/(^version = \")[0-9]+\.[0-9]+\.[0-9]+(${prerelease_pattern})?(\+.*)?\"/\1${BUILD_VERSION}\"/" ${FILE}
           rm "${FILE}.bak"
           if [[ "${FILE}" =~ .*Cargo\.toml$ ]]; then
             echo "Regenerating lock file"

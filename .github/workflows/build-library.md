@@ -13,7 +13,7 @@ jobs:
   build-library:
     uses: hoprnet/hopr-workflows/.github/workflows/build-library.yaml@build-library-v3
     with:
-      source_branch: ${{ github.ref_name }}
+      repo_sha: ${{ github.sha }}
       version_type: release
       package_name: my-crate
       architecture: x86_64-linux
@@ -42,7 +42,7 @@ with:
 
 | Name                      | Required | Default                       | Description                                                                                                                                                                                         |
 | ------------------------- | -------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `source_branch`           | Yes      | —                             | Source branch to build from                                                                                                                                                                         |
+| `repo_sha`                | Yes      | —                             | Commit SHA to check out (use `github.event.pull_request.head.sha \|\| github.sha`)                                                                                                                  |
 | `version_type`            | Yes      | —                             | Versioning strategy: `commit`, `pr`, or `release`. Only `release` publishes to crates.io                                                                                                            |
 | `package_name`            | No       | —                             | Crate name to publish (e.g. `hopr-types`). When empty, defaults to `--workspace`.                                                                                                                   |
 | `architecture`            | Yes      | —                             | Target architecture (e.g. `x86_64-linux`)                                                                                                                                                           |
@@ -55,18 +55,35 @@ with:
 | `runner`                  | Yes      | —                             | Runner label for the job                                                                                                                                                                            |
 | `enabled`                 | No       | `true`                        | Whether to run this job                                                                                                                                                                             |
 | `targets`                 | No       | `""`                          | Rust target triples passed as repeated `--target` flags to `cargo release publish`. Accepts a space-separated string or a YAML block scalar. Empty (default) verifies against the host triple only. |
+| `source_branch`           | No       | —                             | Branch to check out for the release and push the bump commit to. Required when `github_release` is `true`. See [Releasing crates](#releasing-crates).                                               |
+| `github_release`          | No       | `false`                       | On release builds, create a GitHub release per crate this run published and bump those crates afterwards. Needs the `github_app_private_key` secret. See [Releasing crates](#releasing-crates).     |
+| `release_type`            | No       | `patch`                       | `cargo release version` level for the bump: `major`, `minor`, `patch` or `rc`. `patch` on an `-rc.N` version drops the suffix.                                                                      |
+| `bump_version`            | No       | `true`                        | Commit the version bump of the released crates after the releases exist                                                                                                                             |
+| `zulip_channel`           | No       | —                             | Zulip channel for release notifications                                                                                                                                                             |
+| `zulip_topic`             | No       | —                             | Zulip topic for release notifications                                                                                                                                                               |
 
 ## Secrets
 
-| Name                | Required | Description                 |
-| ------------------- | -------- | --------------------------- |
-| `cachix_auth_token` | Yes      | Auth token for Cachix cache |
+| Name                           | Required              | Description                                                                                    |
+| ------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------- |
+| `cachix_auth_token`            | No                    | Auth token for Cachix cache                                                                    |
+| `github_app_private_key`       | With `github_release` | Private key of the `hoprnet-ci` GitHub App. It creates the releases and pushes the bump commit |
+| `zulip_api_key`, `zulip_email` | No                    | Zulip credentials for release notifications                                                    |
 
 ## Steps
 
 1. **Harden Runner** — applies step-security hardening (no sudo, egress audit)
-2. **Checkout repository** — checks out `source_branch`
+2. **Checkout repository** — checks out `repo_sha`
 3. **Setup Nix** — configures the Nix environment with Cachix
 4. **Build library** _(when `build_command` is set)_ — runs the caller's cacheable build command
 5. **Build dry-run library** _(non-release only)_ — validates the package through the caller's default dev shell; adds `--no-verify` when the cacheable build already ran
 6. **Publish library** _(release only)_ — publishes through the caller's default dev shell; adds `--no-verify` when the cacheable build already ran
+7. **Discover released crates** _(release + `github_release` only)_ — lists crates that still need a GitHub release; see [Releasing crates](#releasing-crates)
+
+## Releasing crates
+
+With `version_type: release` and `github_release: true` the workflow replaces a separate `release-version` job. It works for single crates and for monorepos whose workspace root has no `version`.
+
+1. **Discover released crates** — after publishing, lists the publishable workspace crates (`publish != []` in `cargo metadata`) that are on crates.io and have no tag yet. The tag is `<crate>-v<version>`, or `v<version>` for a root package. Crates that already have a tag skip the release job but stay in the bump list, so a rerun still bumps them.
+2. **Release** _(one job per crate)_ — runs [release-version](../../actions/release-version/README.md) with `file: <crate manifest>` and `bump_version: false`. The first run in a repository creates a release for every crate that has no tag. Crates with `version.workspace = true` are not supported: discovery fails unless the manifest's `version =` lines read exactly the package version, which `release-version` needs. The job has `contents: write` for the release; the bump uses the GitHub App token. The workflow fails before publishing when `github_app_private_key` is missing.
+3. **Bump released crates** — runs `cargo release version <release_type>` for the published crates still at their published version and pushes one commit to `source_branch`, so the next pull request sees unpublished versions. The commit uses the GitHub App token, which bypasses the default branch ruleset. If a release job fails, no bump happens. Rerun the workflow: publishing skips crates already on crates.io and discovery finds the untagged ones.
