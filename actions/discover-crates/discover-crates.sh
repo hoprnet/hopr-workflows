@@ -44,14 +44,14 @@ release_exists() {
 discover() {
   local metadata="${METADATA_FILE:?METADATA_FILE is required}"
   local root name version manifest status prefix manifest_ver rc
-  local releases='[]' bumps='[]' rows
+  local releases='[]' bumps='[]' package_rows
   root=$(jq -r '.workspace_root' "$metadata")
   # A variable, not process substitution: set -e does not see a failure inside <( )
-  rows=$(jq -r --arg root "${root}/" --arg pkg "${PACKAGE_NAME:-}" '
+  package_rows=$(jq -r --arg root "${root}/" --arg pkg "${PACKAGE_NAME:-}" '
     .packages[]
     | select((.publish == null or (.publish | index("crates-io"))) and ($pkg == "" or .name == $pkg))
     | [.name, .version, (.manifest_path | ltrimstr($root))] | @tsv' "$metadata")
-  if [[ -n ${PACKAGE_NAME:-} && -z $rows ]]; then
+  if [[ -n ${PACKAGE_NAME:-} && -z $package_rows ]]; then
     echo "::error::No publishable workspace crate named '${PACKAGE_NAME}'" >&2
     return 1
   fi
@@ -84,7 +84,7 @@ discover() {
     fi
     releases=$(jq -c --arg name "$name" --arg version "$version" --arg manifest "$manifest" --arg prefix "$prefix" \
       '. + [{name: $name, version: $version, manifest: $manifest, tag_prefix: $prefix}]' <<<"$releases")
-  done <<<"$rows"
+  done <<<"$package_rows"
   echo "Releases to create: ${releases}"
   echo "Crates to bump: ${bumps}"
   {
