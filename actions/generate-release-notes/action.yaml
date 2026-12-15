@@ -13,6 +13,10 @@ inputs:
     description: File to output the release notes to
     required: false
     default: ./release-notes.txt
+  target_commitish:
+    description: Branch, tag or SHA the release is cut at; the notes cover the PRs merged between the last tag and this commit. Defaults to source_branch.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -35,10 +39,11 @@ runs:
         fi
     - name: Generate release notes
       shell: bash
-      run: ${{ github.action_path }}/generate-release-notes.sh "${SOURCE_BRANCH}" "${FORMAT}" "${RELEASE_NOTES_FILE}"
+      run: ${{ github.action_path }}/generate-release-notes.sh "${SOURCE_BRANCH}" "${FORMAT}" "${RELEASE_NOTES_FILE}" "${TARGET_COMMITISH}"
       env:
         GH_TOKEN: ${{ github.token }}
         SOURCE_BRANCH: ${{ inputs.source_branch }}
         FORMAT: ${{ inputs.format }}
         RELEASE_NOTES_FILE: ${{ inputs.release_notes_file }}
+        TARGET_COMMITISH: ${{ inputs.target_commitish }}
       working-directory: ${{ github.workspace }}

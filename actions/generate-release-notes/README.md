@@ -1,7 +1,8 @@
 # Release notes
 
-This action generates the release notes of a given repository based on the pull requests merged into the `source_branch` branch (`main`) since the last release.
-It identifies the date when the last tag was created in the given branch, and then collects all the pull requests merged in the given branch until now.
+This action generates the release notes of a given repository from the pull requests that a release ships.
+It finds the newest tag reachable from the release target (`target_commitish`, default `source_branch`), skipping a tag on the target itself, and lists every merged pull request whose merge commit is in `<last tag>..<target>`.
+Releases cut from a `release-*` branch therefore list the pull requests merged into `main` before the cut.
 
 ## Usage
 
@@ -20,9 +21,10 @@ It identifies the date when the last tag was created in the given branch, and th
 
 ## Inputs
 
-- `source_branch`: The base branch of the PRs merged.
+- `source_branch`: The branch the release is made from.
 - `format`: The format of the release notes. Accepted values are: `github` and `json`.
 - `release_notes_file`: Filepath of the generated release notes.
+- `target_commitish`: Branch, tag or SHA the release is cut at. Defaults to `source_branch`.
 
 ## Outputs
 
