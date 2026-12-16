@@ -151,10 +151,11 @@ runs:
         version: ${{ steps.version.outputs.current_version }}
     - name: Generate Release Notes
       if: inputs.release_notes_file == ''
-      uses: hoprnet/hopr-workflows/actions/generate-release-notes@74ffd7d8b71c23925804a730bfb7d4fffde7db2b # generate-release-notes-v1.0.2
+      uses: hoprnet/hopr-workflows/actions/generate-release-notes@b8090cdcda8bb8e50ab7cb8c8f8ba50e65b3ab36 # generate-release-notes-v1.1.0
       with:
         source_branch: ${{ inputs.source_branch }}
         format: github
+        target_commitish: ${{ inputs.target_commitish || inputs.source_branch }}
     - name: Check release existence
       shell: bash
       env:
