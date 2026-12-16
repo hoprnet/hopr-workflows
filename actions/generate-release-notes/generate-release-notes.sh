@@ -13,16 +13,35 @@ jq_decode() {
   echo "${1}" | base64 --decode
 }
 
-# Fetch merged PRs from a repository between two dates
-# Usage: fetch_merged_prs <repo_name> <branch> <start_date>
+# Fetch the PRs merged by the commits in <last_tag>..<target>
+# Usage: fetch_merged_prs <repo_name> <target_sha> [last_tag]
 fetch_merged_prs() {
   local repo_name="$1"
-  local branch="$2"
-  local start_datetime="${3}" # Full ISO timestamp: YYYY-MM-DDTHH:MM:SSZ
+  local target_sha="$2"
+  local last_tag="${3:-}"
 
-  echo "[INFO] Fetching PRs for ${repo_name} (branch: ${branch}) since ${start_datetime}..." >&2
+  local range="${target_sha}"
+  if [[ -n $last_tag ]]; then
+    range="${last_tag}..${target_sha}"
+  fi
+  local range_shas
+  range_shas=$(git rev-list "${range}")
+  echo "[INFO] Fetching PRs for ${repo_name} in ${range} ($(git rev-list --count "${range}") commits)..." >&2
 
-  local prs=$(gh pr list --state merged --base "$branch" --limit 1000 --json number,title,author,mergedAt | jq -r -c --arg start "$start_datetime" '.[] | select(.mergedAt >= $start) | @base64')
+  local prs_json=""
+  local sha
+  for sha in ${range_shas}; do
+    prs_json+=$(gh api "repos/${repo_name}/commits/${sha}/pulls" --jq '.[] | select(.merged_at != null) | {number, title, author: {login: .user.login}, mergedAt: .merged_at, merge_commit_sha}')
+    prs_json+=$'\n'
+  done
+
+  # A commit also maps to PRs that merely contain it, so keep only PRs merged by a commit in the range
+  local prs
+  prs=$(jq -s -r -c --arg range_shas "${range_shas}" '
+    ($range_shas | split("\n")) as $in_range
+    | map(select(.merge_commit_sha as $merge | $in_range | index($merge)))
+    | unique_by(.number) | sort_by(.mergedAt) | reverse
+    | .[] | @base64' <<<"${prs_json}")
 
   if [[ -z $prs ]]; then
     echo "[INFO] No PRs found for ${repo_name}" >&2
@@ -159,27 +178,28 @@ check_env_vars() {
   fi
 }
 
-get_last_release_date() {
-  local github_repo="$1"
-  local branch="$2"
-  git fetch --tags --force
-  local last_tag=$(git tag --merged origin/${branch} --sort=-creatordate | head -n 1)
-  if [ -z "$last_tag" ]; then
-    echo "No tags found on branch ${branch}. Using initial commit date." >&2
-    published_at=$(git rev-list --max-parents=0 origin/${branch} --date=iso-strict --pretty=format:'%ad' | tail -n 1)
-  else
-    echo "Last tag on branch ${branch} is $last_tag" >&2
-    local release_json=$(gh api repos/${github_repo}/releases/tags/$last_tag)
-    local published_at=$(echo "$release_json" | jq -r .published_at)
-    if [ -z "$published_at" ]; then
-      echo "No release date found." >&2
-      exit 1
-    else
-      echo "Release $last_tag published at $published_at" >&2
-    fi
+# Resolve the release target (branch, tag or SHA) to a commit SHA
+resolve_target() {
+  local ref="$1"
+  if git rev-parse --verify --quiet "refs/remotes/origin/${ref}" >/dev/null; then
+    git rev-parse --verify "origin/${ref}^{commit}"
+    return 0
   fi
+  git rev-parse --verify "${ref}^{commit}"
+}
 
-  echo "$published_at"
+# Newest tag reachable from the target, empty when there is none
+last_release_tag() {
+  local target_sha="$1"
+  local tag
+  for tag in $(git tag --merged "${target_sha}" --sort=-creatordate); do
+    # On an override re-run the release's own tag already sits on the target
+    if [[ $(git rev-parse "${tag}^{commit}") == "${target_sha}" ]]; then
+      continue
+    fi
+    echo "${tag}"
+    return 0
+  done
 }
 
 # Main function
@@ -187,13 +207,27 @@ main() {
   local branch="${1:-main}"
   local format="${2:-github}"
   local release_notes_file="${3:-release-notes.txt}"
+  local target_ref="${4:-}"
+  if [[ -z $target_ref ]]; then
+    target_ref="${branch}"
+  fi
 
   local github_repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
   check_parameters "$@"
   check_env_vars
 
-  local last_release_date=$(get_last_release_date ${github_repo} ${branch})
-  fetch_merged_prs "${github_repo}" "${branch}" "${last_release_date}"
+  git fetch --tags --force
+  local target_sha
+  target_sha=$(resolve_target "${target_ref}")
+  local last_tag
+  last_tag=$(last_release_tag "${target_sha}")
+  if [[ -z $last_tag ]]; then
+    echo "No tags found before ${target_ref}. Using the full history." >&2
+  else
+    echo "Last tag before ${target_ref} (${target_sha}) is ${last_tag}" >&2
+  fi
+
+  fetch_merged_prs "${github_repo}" "${target_sha}" "${last_tag}"
   echo "Fetched ${#changelog_entries[@]} PRs total" >&2
 
   case $format in

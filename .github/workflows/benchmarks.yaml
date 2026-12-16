@@ -110,7 +110,7 @@ jobs:
           cachix_auth_token: ${{ secrets.cachix_auth_token }}
           nix_path: ${{ inputs.nix_path }}
       - name: Install Bencher CLI
-        uses: bencherdev/bencher@0f8f620172ccd6225d40a7590598eb7b41718af8
+        uses: bencherdev/bencher@0f8f620172ccd6225d40a7590598eb7b41718af8 # v0.6.2
       - name: Execute and Upload (PR)
         if: github.event_name == 'pull_request'
         id: bencher_pr
