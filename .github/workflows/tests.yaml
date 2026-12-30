@@ -4,7 +4,8 @@
 # Each job is individually conditional via `enable_*` inputs.
 # Coverage runs after the corresponding test passes, or if the test was
 # disabled (skipped). Coverage is gated to non-draft PRs, push, and
-# merge_group events, never for fork PRs (no OIDC token for Codecov).
+# merge_group events. Fork PRs have no OIDC token: codecov-action detects them
+# and falls back to a tokenless upload, which Codecov accepts for public repos.
 ################################################################################
 name: Tests
 on:
@@ -189,7 +190,7 @@ jobs:
     name: Coverage / Unit
     needs: [unit-test]
     if: >-
-      !cancelled() && inputs.enable_unit_coverage && (needs['unit-test'].result == 'success' || needs['unit-test'].result == 'skipped') && (github.event_name == 'push' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))
+      !cancelled() && inputs.enable_unit_coverage && (needs['unit-test'].result == 'success' || needs['unit-test'].result == 'skipped') && (github.event_name == 'push' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))
     runs-on: ${{ inputs.runner_unit }}
     timeout-minutes: ${{ inputs.coverage_timeout }}
     permissions:
@@ -209,8 +210,6 @@ jobs:
           nix_path: ${{ inputs.nix_path }}
       - name: Upload Unit report
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
-        if: >-
-          github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
           files: coverage.lcov
           flags: unit
@@ -221,7 +220,7 @@ jobs:
     name: Coverage / Integration
     needs: [integration-test]
     if: >-
-      !cancelled() && inputs.enable_integration_coverage && (needs['integration-test'].result == 'success' || needs['integration-test'].result == 'skipped') && (github.event_name == 'push' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))
+      !cancelled() && inputs.enable_integration_coverage && (needs['integration-test'].result == 'success' || needs['integration-test'].result == 'skipped') && (github.event_name == 'push' || github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))
     runs-on: ${{ inputs.runner_integration || inputs.runner_unit }}
     timeout-minutes: ${{ inputs.coverage_timeout }}
     permissions:
@@ -241,8 +240,6 @@ jobs:
           nix_path: ${{ inputs.nix_path }}
       - name: Upload Integration report
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
-        if: >-
-          github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
           files: coverage.lcov
           flags: integration
