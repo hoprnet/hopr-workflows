@@ -77,4 +77,4 @@ jobs:
 
 ## Pull requests from forks
 
-Unit, integration and nightly tests run normally. The coverage jobs are skipped on fork PRs (no OIDC token for the Codecov upload).
+Unit, integration and nightly tests run normally. The coverage jobs run too: there is no OIDC token on fork PRs, so `codecov-action` falls back to a tokenless upload. Codecov only accepts those for public repositories; in a private repository the coverage jobs fail on fork PRs, so disable `enable_unit_coverage` and `enable_integration_coverage` for them.
